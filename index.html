@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>CMA Part1 演習ノート</title>
 <meta name="theme-color" content="#f5f6f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b1c1f" media="(prefers-color-scheme: dark)">
@@ -35,7 +35,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #app{display:flex;flex-direction:column;height:100vh;height:100dvh}
-.bar{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--bar);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bar{display:flex;align-items:center;gap:6px;padding:calc(6px + env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) 6px max(8px,env(safe-area-inset-left,0px));background:var(--bar);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .qlabel{display:flex;flex-direction:column;line-height:1.15;padding:0 4px;cursor:pointer;min-width:7.5em}
 .qlabel b{white-space:nowrap;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
 .qlabel span{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -69,7 +69,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .dot{width:18px;height:18px;border-radius:50%;display:block}
 .tools .grp{display:flex;gap:4px}
 #pens button.on{background:var(--bar);color:var(--ink);border:2px solid var(--acc)}
-#padBody{flex:1;display:flex;min-height:0}
+#padBody{flex:1;display:flex;min-height:0;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:var(--bar)}
 #calc{flex:none;width:280px;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--bar);border-right:1px solid var(--line);overflow:auto}
 #calc[hidden]{display:none}
 .cdisp{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:4px 10px 6px;text-align:right;font-variant-numeric:tabular-nums}
@@ -179,7 +179,10 @@ svg.fh polyline{fill:none;stroke-width:14px;stroke-linecap:round;stroke-linejoin
 .tt td.n{text-align:right;font-variant-numeric:tabular-nums}
 #abar{display:none}
 @media(max-width:600px){
-  .bar{padding:8px 12px;gap:8px}
+  .bar{padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));gap:8px}
+  #calc{padding:8px 12px 14px}
+  .ckeys{gap:7px;grid-auto-rows:minmax(40px,1fr)}
+  #ctape button:not(:last-child){display:none}
   .bar button{min-height:46px}
   #bList{font-size:0;gap:0;padding:0 11px}#bList svg{width:22px;height:22px}
   .qlabel{flex:1;min-width:0}
@@ -840,7 +843,11 @@ document.addEventListener('pointerdown',e=>{calcFocus=!!(e.target.closest&&e.tar
 const CKEY={'*':'×','x':'×','/':'÷','-':'−','+':'+','Enter':'=','=':'=','Backspace':'⌫','Escape':'AC','Delete':'AC','%':'%','(':'(',')':')','.':'.'};
 function calcKey(e){if(!calcFocus||$('calc').hidden)return false;const k=/^\d$/.test(e.key)?e.key:CKEY[e.key];if(!k)return false;e.preventDefault();cpress(k);return true}
 let calcOn=store.get('p1.calc',window.innerWidth>600);
-function setCalc(on){calcOn=on;$('calc').hidden=!on;$('padBody').classList.toggle('con',on);$('bCalc').classList.toggle('on',on);store.set('p1.calc',on);if(!on)calcFocus=false}
+function setCalc(on){calcOn=on;$('calc').hidden=!on;$('padBody').classList.toggle('con',on);$('bCalc').classList.toggle('on',on);store.set('p1.calc',on);if(!on)calcFocus=false;requestAnimationFrame(fitCalc)}
+/* iPhone：電卓が下の領域に収まりきらないときは、仕切りを上げて全部見えるようにする */
+function fitCalc(){if(!calcOn||window.innerWidth>600)return;const c=$('calc'),over=c.scrollHeight-c.clientHeight;if(over<=1)return;
+  const w=$('work').getBoundingClientRect().height,t=$('top').getBoundingClientRect().height;split=Math.max(.2,(t-over-2)/w);applySplit()}
+let fcT;window.addEventListener('resize',()=>{clearTimeout(fcT);fcT=setTimeout(fitCalc,200)});
 $('bCalc').onclick=()=>setCalc(!calcOn);
 setCalc(calcOn);cshow();
 
@@ -852,7 +859,7 @@ $('restoreFile').addEventListener('change',async e=>{const f=e.target.files&&e.t
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 /* ---------- 起動 ---------- */
-applyFs();readPens();setTool('k');renderFinger();applySplit();show(cur);
+applyFs();readPens();setTool('k');renderFinger();applySplit();requestAnimationFrame(fitCalc);show(cur);
 (async()=>{$('hist').textContent='問題集を開いています…';const r=await loadStored('pdf',m=>{$('hist').textContent=m});if(r)openPdf(r.blob,r.src);else{renderHist();setup()}
   const t=await idbGet('text');if(t&&t.size>1000)cloudSave('text',t);
   else{const d=await dbReady;if(d)try{const sn=await d.doc('files/text').get();if(sn.exists&&cleanMan(sn.data())&&!tpdf)setF('text','クラウドに保存済み（テキストを開くと読み込みます）')}catch{}}})();
