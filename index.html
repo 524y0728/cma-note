@@ -139,7 +139,8 @@ textarea{width:100%;min-height:110px;font:13px/1.4 ui-monospace,Menlo,monospace;
 #mcolors button.on{border:2px solid var(--acc)}
 .sw{display:block;width:22px;height:14px;border-radius:3px}
 .hint{font-size:12px;color:var(--mute);flex:1;min-width:10em;line-height:1.3}
-#tpage{padding:8px}
+#tpage{padding:8px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+#tZoom{min-height:36px;font-size:13px;padding:0 10px;border-radius:999px}
 #tpage.marking .pg{cursor:crosshair}
 .pg{position:relative;margin:0 auto 10px;background:#fff;border-radius:4px;box-shadow:0 1px 3px #0003}
 .pg canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:4px}
@@ -162,6 +163,11 @@ svg.fh polyline{fill:none;stroke-width:14px;stroke-linecap:round;stroke-linejoin
 .mi .go small{grid-column:1/-1;color:var(--mute);font-size:12px}
 .mi .del{flex:none;width:48px;padding:0;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){.mk.flash{animation:none;outline:3px solid var(--acc)}}
+#gchip{gap:6px}#gchip svg{width:18px;height:18px}
+#gchip[data-st=ok] svg{color:var(--ok)}#gchip[data-st=dirty] svg,#gchip[data-st=busy] svg{color:var(--tri)}#gchip[data-st=err] svg,#gchip[data-st=off] svg{color:var(--ng)}
+.gbox{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bar);color:var(--ink)}
+.gbox input{flex:1;min-width:12em;min-height:44px;font-size:16px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.gbox .note{padding:0}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
 #toast.show{opacity:1}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
@@ -192,7 +198,9 @@ svg.fh polyline{fill:none;stroke-width:14px;stroke-linecap:round;stroke-linejoin
   #bAns2{flex:1.2}#abar .marks{flex:3;display:flex;gap:8px}#abar .marks button{flex:1;width:auto;font-size:24px}
   #bAns2.on{background:var(--ink);color:var(--bg)}
   #hist{padding:8px 12px}
-  .vctl button{min-height:40px}
+  .vctl button{min-height:40px;flex:none}
+  .vctl{flex-wrap:nowrap;overflow-x:auto;margin-left:0;width:100%;scrollbar-width:none}
+  #tbar .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#tbar .row>*{flex:none}#tbar .row .sp{display:none}#tbar .tlabel{max-width:9em}
   .tools{flex-wrap:nowrap;overflow-x:auto;padding:6px 12px}
   .tools>*{flex:none}
 }
@@ -228,7 +236,7 @@ svg.fh polyline{fill:none;stroke-width:14px;stroke-linecap:round;stroke-linejoin
           <div class="row">
             <button id="bBackQ">問題に戻る</button>
             <button id="tPrev" aria-label="前のページ"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-            <div class="tlabel"><b id="tpg">p.-</b><span id="tsub"></span></div>
+            <div class="tlabel"><b id="tpg">p.-</b><span id="tsub"></span></div><button id="tZoom" hidden aria-label="拡大を元に戻す"></button>
             <button id="tNext" aria-label="次のページ"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
             <span class="sp"></span>
             <button id="bFind"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>検索</button>
@@ -301,6 +309,12 @@ svg.fh polyline{fill:none;stroke-width:14px;stroke-linecap:round;stroke-linejoin
     <div id="secs"></div>
     <textarea id="copyBox" hidden readonly></textarea>
     <div class="foot">
+      <div id="gbox" class="gbox"><b>GitHubに自動バックアップ</b>
+        <div id="gstat"></div>
+        <div id="gconn"><div class="row"><input id="gtokIn" type="password" placeholder="ghp_ から始まる鍵（トークン）を貼り付け" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="pri" id="bGConn">接続する</button></div>
+          <div class="note">同じ鍵をiPadとiPhoneの両方に貼り付けると、記録とマーカーが自動でそろいます。</div></div>
+        <div id="gon" class="row" hidden><button id="bGNow">今すぐ保存</button><button id="bGOff">接続を解除</button></div>
+      </div>
       <div id="sync">記録はこの端末に保存しています。</div>
       <div id="fstate" style="white-space:pre-line">問題集のPDF：まだ選んでいません
 テキストのPDF：まだ選んでいません</div>
@@ -332,6 +346,7 @@ const $=id=>document.getElementById(id);
 const key=r=>r[0]+'-'+r[1];
 const byKey=new Map(IDX.map((r,i)=>[key(r),i]));
 const topicOf=r=>{let n='';for(const[q,t]of TOP[r[0]])if(r[1]>=q)n=t;return n};
+let onLocalChange=()=>{},histHook=null;
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
@@ -354,7 +369,7 @@ function cleanMDoc(b){if(!b||typeof b!=='object')return null;return{u:Number(b.u
 let marks={};{const raw=store.get('p1.marks',{});for(const k in raw){if(!/^p\d{1,3}$/.test(k))continue;const d=cleanMDoc(raw[k]);if(d)marks[k]=d}}
 const okPath=p=>/^attempts\/[A-F]-\d{1,3}$/.test(p)&&byKey.has(p.slice(9))||/^marks\/p\d{1,3}$/.test(p);
 async function writeDoc(p){const[c,k]=p.split('/');if(c==='attempts'){const r=IDX[byKey.get(k)];await db.doc(p).set({s:r[0],q:r[1],h:hist(k)})}else{const d=marks[k]||{u:Date.now(),m:[]};await db.doc(p).set({pg:Number(k.slice(1)),u:d.u,m:d.m})}}
-function persistMark(k){store.set('p1.marks',marks);if(db){wq.add('marks/'+k);flush()}}
+function persistMark(k){store.set('p1.marks',marks);onLocalChange();if(db){wq.add('marks/'+k);flush()}}
 function mergeMarks(snap){const ch=[],seen=new Set();
   for(const d of snap.docs){const k=d.id;if(!/^p\d{1,3}$/.test(k))continue;seen.add(k);const rm=cleanMDoc(d.data()||{});if(!rm)continue;const lo=marks[k];
     if(!lo||rm.u>lo.u){marks[k]=rm;ch.push(k)}else if(lo.u>rm.u)wq.add('marks/'+k)}
@@ -362,7 +377,7 @@ function mergeMarks(snap){const ch=[],seen=new Set();
   if(ch.length){store.set('p1.marks',marks);for(const k of ch)paintMarks(Number(k.slice(1)));if(tmode)renderRel();if(!$('msheet').hidden)renderMList();renderHist()}
   flush()}
 async function flush(){if(!db||writing)return;writing=true;try{while(wq.size){const k=wq.values().next().value;wq.delete(k);if(!okPath(k))continue;try{await writeDoc(k)}catch(e){if(e&&e.code==='unavailable'){await sleep(700+Math.random()*900);try{await writeDoc(k)}catch{setSync('err')}}else setSync('err')}}}finally{writing=false}}
-function persist(k){store.set('p1.att',att);if(db){wq.add('attempts/'+k);flush()}}
+function persist(k){store.set('p1.att',att);onLocalChange();if(db){wq.add('attempts/'+k);flush()}}
 function merge(snap){let changed=false;const seen=new Set();
   for(const d of snap.docs){const k=d.id;if(!byKey.has(k))continue;seen.add(k);const body=d.data()||{};
     const remote=(Array.isArray(body.h)?body.h:[]).map(clean).filter(Boolean);const m=new Map();for(const a of remote)m.set(a.id,a);
@@ -466,7 +481,7 @@ function renderHist(){
   vb('英文',enOn,()=>{enOn=!enOn;store.set('p1.en',enOn);renderHist();renderQ()},'英文の表示を切り替え');
   vb(vmode==='txt'?'原本で見る':'文字で見る',false,()=>{vmode=vmode==='txt'?'img':'txt';store.set('p1.vmode',vmode);renderHist();renderQ()});
   if(vmode==='txt'){vb('A−',false,()=>{fs=Math.max(13,fs-1);store.set('p1.fs',fs);applyFs()},'文字を小さく');vb('A＋',false,()=>{fs=Math.min(26,fs+1);store.set('p1.fs',fs);applyFs()},'文字を大きく')}
-  el.append(vc)}
+  if(histHook)histHook(vc);el.append(vc)}
 function renderMarks(){const k=key(IDX[cur]),s=sess[k],a=s&&hist(k).find(x=>x.id===s.id);for(const b of[...$('marks').children,...$('marks2').children])b.classList.toggle('on',!!a&&a.r===b.dataset.r)}
 function mark(res){
   const k=key(IDX[cur]),now=Date.now(),s=sess[k];let h=hist(k).slice();
@@ -653,20 +668,21 @@ $('file2').addEventListener('change',e=>{const f=e.target.files&&e.target.files[
 /* 連続ページ */
 function buildPages(){
   const box=$('tpage');for(const c of box.querySelectorAll('canvas')){c.width=0;c.height=0}box.textContent='';rendered.clear();buildTok++;if(io)io.disconnect();
-  const W=Math.max(200,Math.min(900,box.clientWidth-16)),H=Math.round(W*TASPECT),frag=document.createDocumentFragment();pgEls=[];
+  const W=pageW(),H=Math.round(W*TASPECT),frag=document.createDocumentFragment();pgEls=[];
   for(let i=1;i<=tpdf.numPages;i++){const d=document.createElement('div');d.className='pg';d.dataset.pg=i;d.style.width=W+'px';d.style.height=H+'px';
     const ml=document.createElement('div');ml.className='ml';const n=document.createElement('span');n.className='pno';n.textContent='p.'+i;d.append(ml,n);frag.append(d);pgEls.push(d)}
-  box.append(frag);builtW=box.clientWidth;
+  box.append(frag);builtW=box.clientWidth;showZoom();
   io=new IntersectionObserver(es=>{for(const e of es){const pg=Number(e.target.dataset.pg);if(e.isIntersecting)renderPage(pg);else unrenderPage(pg)}},{root:$('top'),rootMargin:'100% 0px'});
   for(const d of pgEls){io.observe(d);paintMarks(Number(d.dataset.pg))}}
 async function renderPage(pg){
   if(rendered.has(pg)||!tpdf)return;const tk=buildTok;rendered.set(pg,'wait');
   const page=await tpdf.getPage(pg);if(tk!==buildTok||rendered.get(pg)!=='wait')return;
-  const w=pgEls[pg-1],W=parseFloat(w.style.width),v1=page.getViewport({scale:1}),s=W/v1.width,dpr=Math.min(window.devicePixelRatio||1,2),vp=page.getViewport({scale:s*dpr});
+  const w=pgEls[pg-1],W=parseFloat(w.style.width),v1=page.getViewport({scale:1}),s=W/v1.width,dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(8e6/(W*v1.height*s))),vp=page.getViewport({scale:s*dpr});
   const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);w.prepend(c);rendered.set(pg,c);
   try{await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise}catch{}
+  for(const o of w.querySelectorAll('canvas'))if(o!==c){o.width=0;o.height=0;o.remove()}
   if(searchHL&&searchHL.pg===pg)paintHL(pg)}
-function unrenderPage(pg){const c=rendered.get(pg);rendered.delete(pg);if(c&&c.getContext){c.width=0;c.height=0;c.remove()}}
+function unrenderPage(pg){rendered.delete(pg);const w=pgEls[pg-1];if(w)for(const c of w.querySelectorAll('canvas')){c.width=0;c.height=0;c.remove()}}
 function geo(){const f=pgEls[0];if(!f)return null;const top=f.offsetTop,step=pgEls.length>1?pgEls[1].offsetTop-top:f.offsetHeight+10;return{top,step,h:f.offsetHeight}}
 function scrollToPage(pg,frac){const g=geo();if(!g)return;pg=Math.min(Math.max(1,pg),pgEls.length);$('top').scrollTop=Math.max(0,g.top+(pg-1)*g.step+(frac||0)*g.h-$('tbar').offsetHeight-6);setLabel(pg)}
 function jumpTo(t){scrollToPage(t.pg,Math.max(0,(t.y||0)-.08));if(t.id){flashId=t.id;paintMarks(t.pg);setTimeout(()=>{flashId=null},1900)}}
@@ -734,6 +750,26 @@ async function endMark(e){if(!mdraw||e.pointerId!==mdraw.id)return;const d=mdraw
   addMark(d.pg,mk);mundo.push({a:'add',pg:d.pg,id:mk.id})}
 tp.addEventListener('pointerup',endMark);tp.addEventListener('pointercancel',endMark);
 for(const ev of['touchstart','touchmove'])tp.addEventListener(ev,e=>{if(mmode&&[...e.touches].some(t=>t.touchType==='stylus'))e.preventDefault()},{passive:false});
+/* 2本指でつまんで拡大・縮小（100%〜300%） */
+let tz=Math.min(3,Math.max(1,Number(store.get('p1.tzoom',1))||1)),pinch=null;
+function pageW(){return Math.round(Math.max(200,Math.min(900,$('tpage').clientWidth-16))*tz)}
+function resizePages(){if(!pgEls.length)return;const W=pageW(),H=Math.round(W*TASPECT);buildTok++;rendered.clear();
+  for(const d of pgEls){d.style.width=W+'px';d.style.height=H+'px'}builtW=$('tpage').clientWidth;if(io){io.disconnect();for(const d of pgEls)io.observe(d)}showZoom()}
+function showZoom(){const b=$('tZoom');b.hidden=tz<1.02;b.textContent=Math.round(tz*100)+'%・戻す'}
+const tdist=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1;
+tp.addEventListener('touchstart',e=>{if(e.touches.length!==2||!tpdf||mdraw)return;const[a,b]=e.touches,r=tp.getBoundingClientRect(),cx=(a.clientX+b.clientX)/2,cy=(a.clientY+b.clientY)/2;
+  pinch={d0:tdist(a,b),z0:tz,z:tz,cx,cy,mx:cx,my:cy};tp.style.transformOrigin=(cx-r.left)+'px '+(cy-r.top)+'px';tp.style.willChange='transform'},{passive:true});
+tp.addEventListener('touchmove',e=>{if(!pinch||e.touches.length!==2)return;e.preventDefault();const[a,b]=e.touches;
+  pinch.z=Math.min(3,Math.max(1,pinch.z0*tdist(a,b)/pinch.d0));pinch.mx=(a.clientX+b.clientX)/2;pinch.my=(a.clientY+b.clientY)/2;
+  tp.style.transform='translate('+(pinch.mx-pinch.cx)+'px,'+(pinch.my-pinch.cy)+'px) scale('+(pinch.z/pinch.z0)+')'},{passive:false});
+function endPinch(e){if(!pinch||e.touches.length>=2)return;const p=pinch;pinch=null;tp.style.transform='';tp.style.transformOrigin='';tp.style.willChange='';
+  if(Math.abs(p.z-p.z0)<.02)return;const el=document.elementFromPoint(p.cx,p.cy),w=el&&el.closest?el.closest('.pg'):null;let pg=tbPage,fx=.5,fy=0;
+  if(w){const r=w.getBoundingClientRect();pg=Number(w.dataset.pg);fx=(p.cx-r.left)/r.width;fy=(p.cy-r.top)/r.height}
+  tz=p.z;store.set('p1.tzoom',tz);resizePages();const w2=pgEls[pg-1];if(!w2)return;const r2=w2.getBoundingClientRect();
+  $('top').scrollTop+=r2.top+fy*r2.height-p.my;tp.scrollLeft+=r2.left+fx*r2.width-p.mx}
+tp.addEventListener('touchend',endPinch);tp.addEventListener('touchcancel',endPinch);
+for(const ev of['gesturestart','gesturechange'])tp.addEventListener(ev,e=>e.preventDefault());
+$('tZoom').onclick=()=>{const pg=tbPage;tz=1;store.set('p1.tzoom',1);resizePages();tp.scrollLeft=0;scrollToPage(pg,0)};
 $('mUndo').onclick=()=>{const u=mundo.pop();if(!u)return;if(u.a==='add')delMark(u.pg,u.id);else addMark(u.pg,u.mk)};
 
 /* マーカー一覧 */
@@ -857,6 +893,53 @@ $('bBackupFile').onclick=async()=>{const name='cma-note-backup-'+stamp().slice(0
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)};
 $('restoreFile').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;$('restoreBox').value=await f.text();$('bRestore').click()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ---------- GitHubに自動バックアップ（非公開のGist）と端末間の同期 ---------- */
+const GF='cma-note-backup.json',GD='CMA演習ノート バックアップ（自動）';
+let gtok=store.get('p1.ghtok',''),gid=store.get('p1.gistid',''),gdirty=store.get('p1.gdirty',false),glast=store.get('p1.glast',''),gbusy=false,gerr='',gT=0,gPulled=0;
+async function gh(path,opt={}){
+  const r=await fetch('https://api.github.com'+path,{method:opt.method||'GET',body:opt.body,cache:'no-store',headers:{'Authorization':'Bearer '+gtok,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(!r.ok){const e=new Error('http '+r.status);e.status=r.status;throw e}return r.status===204?null:r.json()}
+const gPayload=()=>JSON.stringify({v:2,app:'cma-note',saved:stamp(),att,marks});
+async function gFind(){
+  if(gid)return gid;
+  for(let p=1;p<=5;p++){const l=await gh('/gists?per_page=100&page='+p);const g=(l||[]).find(x=>x.files&&x.files[GF]);if(g){gid=g.id;store.set('p1.gistid',gid);return gid}if(!l||l.length<100)break}
+  const g=await gh('/gists',{method:'POST',body:JSON.stringify({description:GD,public:false,files:{[GF]:{content:gPayload()}}})});gid=g.id;store.set('p1.gistid',gid);return gid}
+async function gRead(){const g=await gh('/gists/'+gid),f=g&&g.files&&g.files[GF];if(!f)return null;let t=f.content;
+  if(f.truncated&&f.raw_url)t=await(await fetch(f.raw_url,{cache:'no-store'})).text();try{return JSON.parse(t)}catch{return null}}
+function mergeRemote(o){let chL=false,need=false;const ra=(o&&o.att)||{},rm=(o&&o.marks)||{},touched=[];
+  for(const k in ra){if(!byKey.has(k)||!Array.isArray(ra[k]))continue;const m=new Map(hist(k).map(a=>[a.id,a]));
+    for(const a of ra[k].map(clean).filter(Boolean)){const b=m.get(a.id);if(!b||a.u>b.u){m.set(a.id,a);chL=true}}const h=sortH([...m.values()]);if(h.length)att[k]=h}
+  for(const k in att){const r=new Map((Array.isArray(ra[k])?ra[k]:[]).map(clean).filter(Boolean).map(a=>[a.id,a]));if(att[k].some(a=>{const b=r.get(a.id);return!b||a.u>b.u}))need=true}
+  for(const k in rm){if(!/^p\d{1,3}$/.test(k))continue;const d=cleanMDoc(rm[k]);if(!d)continue;const lo=marks[k];if(!lo||d.u>lo.u){marks[k]=d;chL=true;touched.push(k)}}
+  for(const k in marks){const ru=rm[k]?Number(rm[k].u)||0:-1;if(marks[k].u>ru)need=true}
+  if(chL){store.set('p1.att',att);store.set('p1.marks',marks);for(const k of touched)paintMarks(Number(k.slice(1)));renderHist();renderMarks();if(!$('sheet').hidden)renderSheet();if(tmode)renderRel()}
+  return need}
+async function gSync(force){
+  if(!gtok||gbusy)return;gbusy=true;gerr='';gShow();
+  try{await gFind();const remote=await gRead();gPulled=Date.now();const need=remote?mergeRemote(remote):true;
+    if(need||gdirty||force)await gh('/gists/'+gid,{method:'PATCH',body:JSON.stringify({files:{[GF]:{content:gPayload()}}})});
+    gdirty=false;store.set('p1.gdirty',false);glast=stamp();store.set('p1.glast',glast)}
+  catch(e){const st=e&&e.status;if(st===404){gid='';store.set('p1.gistid','')}
+    gerr=st===401?'鍵（トークン）が無効です':st===403?'鍵に「gist」の権限がありません':!navigator.onLine?'オフライン（つながったら保存します）':'保存できませんでした'}
+  finally{gbusy=false;gShow()}}
+function gDirty(){gdirty=true;store.set('p1.gdirty',true);gShow();clearTimeout(gT);if(gtok)gT=setTimeout(()=>gSync(),12000)}
+function gLabel(){if(!gtok)return['off','バックアップ未設定'];if(gbusy)return['busy','保存中…'];if(gerr)return['err',gerr];if(gdirty)return['dirty','未保存の変更あり'];if(!glast)return['ok','保存済み'];const today=stamp().slice(0,10)===glast.slice(0,10);return['ok','保存済み '+(today?glast.slice(11):glast.slice(5,10).replace('-','/'))]}
+function gPaint(c){if(!c)return;const[st,txt]=gLabel();c.dataset.st=st;c.querySelector('span').textContent=txt}
+function gShow(){gPaint($('gchip'));
+  const s=$('gstat');if(s)s.textContent=gtok?('接続中（保存先：非公開のGist）。'+(glast?'最後に保存：'+glast+'。':'')+(gerr?' '+gerr:'')):'未接続です。下の手順で鍵（トークン）を作って貼り付けてください。';
+  const o=$('gconn');if(o)o.hidden=!!gtok;const n=$('gon');if(n)n.hidden=!gtok}
+histHook=vc=>{const b=document.createElement('button');b.id='gchip';b.setAttribute('aria-label','GitHubにバックアップ');
+  b.innerHTML='<svg class="i" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 00.6-7.96A6 6 0 006.2 9.3 4.5 4.5 0 007 18z"/></svg><span></span>';
+  b.onclick=()=>{if(!gtok){openSheet();setTimeout(()=>$('gbox').scrollIntoView({block:'center'}),50)}else gSync(true)};vc.prepend(b);gPaint(b)};
+onLocalChange=gDirty;
+$('bGConn').onclick=()=>{const t=$('gtokIn').value.trim();if(!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(t)){toast('鍵（トークン）の形が正しくありません。ghp_ から始まる文字列を貼り付けてください');return}
+  gtok=t;store.set('p1.ghtok',t);gid='';store.set('p1.gistid','');$('gtokIn').value='';gShow();gSync(true).then(()=>{if(!gerr)toast('GitHubに接続しました。これからは自動で保存します')})};
+$('bGNow').onclick=()=>gSync(true);
+$('bGOff').onclick=()=>{gtok='';gid='';store.set('p1.ghtok','');store.set('p1.gistid','');gerr='';gShow();toast('接続を解除しました（GitHub上のバックアップは残っています）')};
+window.addEventListener('online',()=>{if(gtok&&gdirty)gSync()});
+document.addEventListener('visibilitychange',()=>{if(!gtok)return;if(document.hidden){if(gdirty)gSync()}else if(Date.now()-gPulled>60000)gSync()});
+setTimeout(()=>{gShow();if(gtok)gSync()},1500);
 
 /* ---------- 起動 ---------- */
 applyFs();readPens();setTool('k');renderFinger();applySplit();requestAnimationFrame(fitCalc);show(cur);
